@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Health Monitor</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Admin Dashboard</h1>
+            <button id="logoutBtn">Logout</button>
+        </header>
+
+        <main>
+            <h2>All Users</h2>
+            <div id="userList">
+                <p>Loading users...</p>
+            </div>
+
+            <hr>
+
+            <h2>User Health Data</h2>
+            <p id="selectedUser">Select a user to view their data.</p>
+            <div id="userData"></div>
+        </main>
+    </div>
+
+    <script src="js/app.js"></script>
+    <script>
+        // Basic auth check and logout
+        checkAuth('admin');
+        document.getElementById('logoutBtn').addEventListener('click', logout);
+
+        const token = localStorage.getItem('authToken');
+        const userListDiv = document.getElementById('userList');
+        const userDataDiv = document.getElementById('userData');
+        const selectedUserP = document.getElementById('selectedUser');
+
+        // Fetch all users
+        async function fetchUsers() {
+            try {
+                // Admin service will run on port 8084
+                const response = await fetch('http://localhost:8084/admin/users', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!response.ok) {
+                    if (response.status === 401) logout();
+                    throw new Error('Failed to fetch users.');
+                }
+
+                const users = await response.json();
+                userListDiv.innerHTML = '';
+                const ul = document.createElement('ul');
+                users.forEach(user => {
+                    const li = document.createElement('li');
+                    li.textContent = `${user.email} (ID: ${user.id})`;
+                    li.style.cursor = 'pointer';
+                    li.onclick = () => fetchUserData(user.id, user.email);
+                    ul.appendChild(li);
+                });
+                userListDiv.appendChild(ul);
+
+            } catch (error) {
+                userListDiv.innerHTML = `<p style="color: red;">${error.message}</p>`;
+            }
+        }
+
+        // Fetch data for a specific user
+        async function fetchUserData(userId, userEmail) {
+            selectedUserP.textContent = `Viewing data for: ${userEmail}`;
+            userDataDiv.innerHTML = '<p>Loading data...</p>';
+            try {
+                const response = await fetch(`http://localhost:8084/admin/users/${userId}/data`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!response.ok) throw new Error('Failed to fetch user data.');
+
+                const data = await response.json();
+                userDataDiv.innerHTML = '';
+
+                if (!data || data.length === 0) {
+                    userDataDiv.innerHTML = '<p>No health data recorded for this user.</p>';
+                    return;
+                }
+
+                const table = document.createElement('table');
+                table.innerHTML = `
+                    <thead><tr><th>Metric</th><th>Value</th><th>Date</th></tr></thead>
+                    <tbody>
+                        ${data.map(d => `
+                            <tr>
+                                <td>${d.metric_type.replace(/_/g, ' ')}</td>
+                                <td>${d.metric_value}</td>
+                                <td>${new Date(d.recorded_at).toLocaleString()}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>`;
+                userDataDiv.appendChild(table);
+
+            } catch (error) {
+                userDataDiv.innerHTML = `<p style="color: red;">${error.message}</p>`;
+            }
+        }
+
+        // Initial load
+        fetchUsers();
+    </script>
+</body>
+</html>
